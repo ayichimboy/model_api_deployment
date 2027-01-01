@@ -1,5 +1,6 @@
+"""Pipeline for timeseries model build"""
+
 import pandas as pd
-import numpy as np
 import datetime as dt
 
 from pathlib import Path
@@ -14,8 +15,6 @@ from sklearn.pipeline import Pipeline
 from sklearn.base import clone
 
 from xgboost import XGBRegressor
-
-from scipy.stats import randint, uniform, loguniform
 
 from src.model_api_deployment.get_clean_data import (
     transform_error_check,
@@ -58,9 +57,9 @@ def main():
         raise TypeError(f"Loaded Data Not Dataframe:{type(df)}")
 
     dfn = transform_error_check(df)
-    logger.info(f"Data Successfully Transformed and Error Checked: {dfn.shape}")
+    logger.info("Data Successfully Transformed and Error Checked, %d:" len(dfn)
     df_features = create_features(dfn)
-    logger.info(f"Model Features Successfully Created: {df_features.shape}")
+    logger.info("Model Features Successfully Created %d:", len(df_features))
     X_train, X_test, y_train, y_test = split_timeindex(df_features)
     logger.info(
         f"Train Test Split Completed Successfully:\n"
@@ -74,6 +73,11 @@ def main():
     logger.info("Training %s model", model_name)
 
     search.fit(X_train, y_train)
+    logger.info(
+        "Completed training %s with CV MAE: %.4f",
+        model_name,
+        -search.best_score_,
+    )
 
     models_dir = ROOT_DIR / "models_dir"
     models_dir.mkdir(parents=True, exist_ok=True)
@@ -84,6 +88,13 @@ def main():
     )
     joblib.dump(search, models_dir / f"search_model_{today}.joblib")
 
-    results = model_metrics(y_test, X_test, search)
+    reg_model = clone(search)
+    results = model_metrics(y_test, X_test, reg_model)
+    final_results = pd.DataFrame([results])
     results_dir = ROOT_DIR / "results_dir"
     results_dir.mkdir(parents=True, exist_ok=True)
+    final_results.to_csv(results_dir / "model_metrics.csv", index=False)
+
+
+if __name__ == "__main__":
+    main()
