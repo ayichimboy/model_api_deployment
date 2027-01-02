@@ -5,23 +5,12 @@ import datetime as dt
 
 from pathlib import Path
 
-from sklearn.model_selection import (
-    RandomizedSearchCV,
-    TimeSeriesSplit,
-)
-from sklearn.preprocessing import StandardScaler
-from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
-from sklearn.pipeline import Pipeline
-from sklearn.base import clone
-
-from xgboost import XGBRegressor
-
-from src.model_api_deployment.get_clean_data import (
+from model_api_deployment.get_clean_data import (
     transform_error_check,
     split_timeindex,
 )
-from src.model_api_deployment.get_features import create_features
-from src.model_api_deployment.get_models import model_configuration, model_metrics
+from model_api_deployment.get_features import create_features, simple_features
+from model_api_deployment.get_models import model_configuration, model_metrics
 
 import joblib
 
@@ -33,6 +22,7 @@ logging.basicConfig(
     datefmt="%Y%m%d-%H%M%S",
 )
 logger = logging.getLogger(__name__)
+
 logger.info("Update")
 logger.warning("Something Could Break")
 logger.error("Something Broke")
@@ -44,33 +34,33 @@ def main():
     DATA_DIR = ROOT_DIR / "data_src"
 
     data_path = DATA_DIR / "temperature_data.csv"
-    if data_path.suffix.lower() != ".csv":
-        raise TypeError(f"Filetype Not found: {data_path.suffix.lower}")
-    if not data_path.exists:
-        raise FileNotFoundError("File Not Found")
+    if not data_path.is_file():
+        raise FileNotFoundError(data_path)
 
     df = pd.read_csv(data_path)
-    logger.info(f"Data Frame Successfully Loaded: {df.shape}")
+    logger.info("Data Frame Successfully Loaded: %s", df.shape)
     if df.empty:
-        raise ValueError(f"Loaded DataFrame is Empty:{df.shape}")
+        raise ValueError(f"Loaded DataFrame is Empty: {df.shape}")
     if not isinstance(df, pd.DataFrame):
         raise TypeError(f"Loaded Data Not Dataframe:{type(df)}")
 
     dfn = transform_error_check(df)
-    logger.info("Data Successfully Transformed and Error Checked, %d:" len(dfn)
-    df_features = create_features(dfn)
-    logger.info("Model Features Successfully Created %d:", len(df_features))
+    logger.info("Data Successfully Transformed and Error Checked: %s", dfn.shape)
+
+    df_features = simple_features(dfn)
+    logger.info("Model Features Successfully Created: %s", df_features.shape)
+
     X_train, X_test, y_train, y_test = split_timeindex(df_features)
     logger.info(
         f"Train Test Split Completed Successfully:\n"
-        f"{X_train.shape}\n"
-        f"{X_test.shape}\n"
-        f"{y_train.shape}\n"
-        f"{y_test.shape}"
+        f"Shape of X-Train: {X_train.shape}\n"
+        f"Shape of X-Test: {X_test.shape}\n"
+        f"Shape of y_train: {y_train.shape}\n"
+        f"Shape of y_test: {y_test.shape}"
     )
     search = model_configuration()
     model_name = type(search.estimator[-1]).__name__
-    logger.info("Training %s model", model_name)
+    logger.info("Training model %s", model_name)
 
     search.fit(X_train, y_train)
     logger.info(
@@ -87,13 +77,14 @@ def main():
         search.best_estimator_, models_dir / f"best_search_model_{today}.joblib"
     )
     joblib.dump(search, models_dir / f"search_model_{today}.joblib")
+    logger.info("Model Successfully Saved to models folder: %s", models_dir)
 
-    reg_model = clone(search)
-    results = model_metrics(y_test, X_test, reg_model)
+    results = model_metrics(y_test, X_test, search)
     final_results = pd.DataFrame([results])
     results_dir = ROOT_DIR / "results_dir"
     results_dir.mkdir(parents=True, exist_ok=True)
-    final_results.to_csv(results_dir / "model_metrics.csv", index=False)
+    final_results.to_csv(results_dir / f"model_metrics_{today}.csv", index=False)
+    logger.info("Model Metrics Saved to: %s", results_dir)
 
 
 if __name__ == "__main__":

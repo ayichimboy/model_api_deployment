@@ -21,7 +21,7 @@ def create_features(df: pd.DataFrame) -> pd.DataFrame:
     hours = idx.hour + idx.minute / 60 + idx.second / 3600
 
     features["total_hours"] = hours
-    features["day_of_month"] = idx.month
+    features["day_of_month"] = idx.day
     features["day_of_year"] = idx.dayofyear
     features["month"] = idx.month
     features["year"] = idx.year
@@ -51,5 +51,11 @@ def create_features(df: pd.DataFrame) -> pd.DataFrame:
 
     features["rh_dw_interaction"] = rh * dw
     final_results = pd.concat([df, pd.DataFrame(features, index=df.index)], axis=1)
+    logger.info(f"Feature Creation Complete: {final_results.shape}")
+    return final_results
+
+
+def simple_features(df: pd.DataFrame) -> pd.DataFrame:
+    final_results = df.copy()
     logger.info(f"Feature Creation Complete: {final_results.shape}")
     return final_results
